@@ -10,8 +10,10 @@
   and link the widget to the table ("Select by").
 
   It asks for full access only because Grist gives the short-lived token a
-  browser needs to fetch an attachment to full-access widgets alone; the token
-  it takes is read-only and it writes nothing.
+  browser needs to fetch an attachment to full-access widgets alone. The token
+  is not the read-only kind: that one acts as a viewer, and access rules that
+  keep a table to owners (Plate_Sides) then refuse its pictures. The widget
+  writes nothing.
 
   Several pictures in the cell are shown one under the other. Tapping one
   opens the original in a new tab.
@@ -56,11 +58,11 @@
             shown = key;
             if (!ids.length) { say('No picture for this row.'); return; }
             say('');
-            // A short-lived read-only token, so the browser fetches the picture
-            // straight from Grist as the signed-in user.
+            // A short-lived token, so the browser fetches the picture straight
+            // from Grist as the signed-in user, with their own access.
             let token, baseUrl;
             try {
-                ({ token, baseUrl } = await grist.docApi.getAccessToken({ readOnly: true }));
+                ({ token, baseUrl } = await grist.docApi.getAccessToken({ readOnly: false }));
             } catch (err) {
                 shown = '';
                 say(`Could not get access to the picture (${err.message || err}). Give this widget full access in the creator panel.`);
@@ -76,7 +78,12 @@
                 const img = document.createElement('img');
                 img.src = url;
                 img.alt = 'Picture';
-                img.onerror = () => { a.replaceWith(Object.assign(document.createElement('div'), { className: 'note', textContent: 'Could not load this picture.' })); };
+                img.onerror = async () => {
+                    // Say what Grist answered, so a refusal is not mistaken for a broken file.
+                    let why = '';
+                    try { why = ` (Grist answered ${(await fetch(url)).status})`; } catch { /* the answer could not be read */ }
+                    a.replaceWith(Object.assign(document.createElement('div'), { className: 'note', textContent: `Could not load this picture${why}.` }));
+                };
                 a.append(img);
                 return a;
             }));
