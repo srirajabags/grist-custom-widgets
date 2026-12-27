@@ -36,7 +36,7 @@ watchRow((r) => {
   row = r;
   drop.hidden = !r;
   hint.hidden = !!r;
-  if (moved) for (const j of [...jobs]) j.rowChanged();
+  if (moved) { scrollTo(0, 0); for (const j of [...jobs]) j.rowChanged(); }
   showFiles();
 });
 

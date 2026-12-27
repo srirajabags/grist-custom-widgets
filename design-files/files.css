@@ -43,3 +43,15 @@ progress::-moz-progress-bar { background:var(--accent); }
 .steps .done .mark::before { content:'✓'; color:var(--ok); }
 .steps .failed { color:var(--bad); font-weight:600; } .steps .failed .mark::before { content:'✕'; }
 img { display:block; max-width:100%; max-height:420px; margin-top:8px; border:1px solid var(--border); border-radius:6px; background:#fff; }
+html { overflow-anchor:none; }
+/* Short boxes, such as on the TIFF Checking page: keep the file's buttons in view */
+@media (max-height:190px) {
+  body { padding:6px 8px; }
+  .drop { padding:4px 8px; margin-bottom:6px; border-width:1px; }
+  .drop .muted { display:none; }
+  .drop button { padding:3px 10px; }
+  .heading { margin:2px 0 4px; }
+  .card { padding:6px 8px; }
+  .row { margin-top:4px; }
+  .card button { padding:3px 10px; }
+}
