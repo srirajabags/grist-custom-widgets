@@ -1,4 +1,4 @@
-import { PROXY, api, el, size, watchRow } from './common.js';
+import { PROXY, api, el, size, watchRow } from './common.js?v=2';
 
 const app = document.getElementById('app');
 const TYPES = '.tif,.tiff,.rar,.zip,.7z,.tar,.psd,.pdf';
@@ -77,7 +77,7 @@ function job(target, file) {
     if (cancelled) return;
     if (!session) {
       say('Checking your access…');
-      session = await api('upload/start', { ...target, name: file.name, size: file.size }, { readOnly: false });
+      session = await api('upload/start', { ...target, name: file.name, size: file.size });
       if (cancelled) return api('upload/cancel', null, { headers: headers() });
     }
     const { partSize } = session;

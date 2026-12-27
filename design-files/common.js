@@ -16,9 +16,11 @@ export function el(tag, attrs = {}, ...children) {
 }
 export const size = (b) => !b ? '' : b < 1048576 ? `${Math.max(1, Math.round(b / 1024))} KB` : `${(b / 1048576).toFixed(1)} MB`;
 
-export async function api(path, body, { readOnly = true, headers, method = 'POST', raw } = {}) {
+export async function api(path, body, { headers, method = 'POST', raw } = {}) {
   if (!headers) {
-    const { token } = await grist.docApi.getAccessToken({ readOnly });
+    // Not a read-only token: Grist treats its holder as a viewer, so rules such
+    // as "user.Access in [OWNER]" would wrongly refuse them.
+    const { token } = await grist.docApi.getAccessToken({ readOnly: false });
     headers = { Authorization: `Bearer ${token}` };
   }
   let res;
