@@ -1,5 +1,5 @@
 // One widget for a row's design files: upload, download, remove.
-import { PROXY, api, el, size, watchRow } from './common.js?v=4';
+import { PROXY, api, el, size, watchRow } from './common.js?v=5';
 
 const app = document.getElementById('app');
 const TYPES = '.tif,.tiff,.rar,.zip,.7z,.tar,.psd,.pdf';
@@ -54,7 +54,8 @@ const STEPS = [
   { key: 'check', label: 'Check the file arrived correctly', end: 64 },
   { key: 'save', label: 'Save to WorkDrive', end: 94 },
   { key: 'tag', label: 'Add shop and order details', end: 97 },
-  { key: 'link', label: 'Link the file in Grist', end: 100 },
+  { key: 'link', label: 'Link the file in Grist', end: 98 },
+  { key: 'picture', label: 'Save a preview picture', end: 100 }, // TIFF only
 ];
 const at = (key) => STEPS.findIndex((s) => s.key === key);
 // The proxy's own step names
@@ -65,6 +66,7 @@ const PROXY_STEP = {
   'Adding the shop and order details': 'tag',
   'Saving the link in Grist': 'link',
   'Linking the copy already in WorkDrive': 'link',
+  'Saving the preview picture': 'picture',
 };
 const left = (seconds) => seconds < 60 ? 'less than a minute left' : `about ${Math.ceil(seconds / 60)} min left`;
 
@@ -77,11 +79,27 @@ function showTally() {
   summary.textContent = [`${ok} of ${total} files uploaded`, bad && `${bad} failed`, open && `${open} to go`].filter(Boolean).join(' · ');
 }
 
+// Zoho makes no picture of a TIFF above 250 MB and is slow well before that, so
+// this computer makes it while the file uploads. Null when it can't: Zoho is asked then.
+const BIG_TIFF = 100e6;
+function makePicture(file) {
+  if (!/\.tiff?$/i.test(file.name) || file.size < BIG_TIFF) return null;
+  return new Promise((resolve) => {
+    const worker = new Worker(new URL('./tiff-picture.js?v=1', import.meta.url), { type: 'module' });
+    const end = (blob) => { worker.terminate(); resolve(blob); };
+    worker.onmessage = (e) => end(e.data);
+    worker.onerror = () => end(null);
+    setTimeout(end, 10 * 60_000, null);
+    worker.postMessage(file);
+  }).catch(() => null);
+}
+
 function job(target, file, before) {
   const result = el('div', { class: 'result', role: 'status' });
   const bar = el('progress', { max: 100, value: 0, 'aria-label': `Progress of ${file.name}` });
   const percent = el('span', { class: 'percent' }, '0%');
-  const rows = STEPS.map((s) => {
+  const steps = STEPS.filter((s) => s.key !== 'picture' || /\.tiff?$/i.test(file.name));
+  const rows = steps.map((s) => {
     const detail = el('span', { class: 'muted' });
     const line = el('li', { class: 'todo' }, el('span', { class: 'mark', 'aria-hidden': 'true' }), el('span', {}, s.label, ' ', detail));
     return { line, detail };
@@ -100,6 +118,7 @@ function job(target, file, before) {
   list.insertBefore(box, before);
 
   let state = ''; // busy, ok, bad
+  let picture; // of a big TIFF
   let session = null, sent = new Set(), cancelled = false, xhr = null, step = 0;
   const headers = () => ({ 'X-Upload-Id': session.uploadId });
 
@@ -188,6 +207,7 @@ function job(target, file, before) {
       showFiles();
       if (cancelled) return api('upload/cancel', null, { headers: headers() });
     }
+    picture ??= makePicture(file);
     const { partSize } = session;
     const begun = Date.now();
     const before = sent.size * partSize;
@@ -219,7 +239,8 @@ function job(target, file, before) {
     cancel.hidden = true; // from here the proxy finishes on its own
     result.textContent = 'Received. Now saving it to WorkDrive.';
     show('check');
-    let answer = await api('upload/finish', null, { headers: headers() });
+    const made = await Promise.race([picture, wait(60_000)]);
+    let answer = await api('upload/finish', made, { headers: headers() });
     for (let misses = 0; answer.state === 'working';) {
       const key = PROXY_STEP[answer.step];
       const { percent } = answer;

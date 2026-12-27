@@ -27,8 +27,8 @@ export async function api(path, body, { headers, method = 'POST', raw } = {}) {
   try {
     res = await fetch(API + path, {
       method,
-      headers: { ...headers, ...(body ? { 'Content-Type': 'application/json' } : {}) },
-      body: body ? JSON.stringify(body) : undefined,
+      headers: { ...headers, ...(body ? { 'Content-Type': body.type === 'image/jpeg' ? body.type : 'application/json' } : {}) },
+      body: body instanceof Blob ? body : body ? JSON.stringify(body) : undefined,
     });
   } catch {
     throw Object.assign(new Error('Could not connect. Check the internet and try again.'), { offline: true });
