@@ -1,0 +1,50 @@
+// Shared by upload.html and download.html. The viewer's Grist access token goes
+// to our proxy, and Grist itself decides what that person may do.
+export const PROXY = 'https://custom-widgets-proxy-production.up.railway.app';
+const API = `${PROXY}/design-files/`;
+
+// Text only, never innerHTML: file and shop names are typed by people.
+export function el(tag, attrs = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (v === undefined || v === null || v === false) continue;
+    if (k.startsWith('on')) node.addEventListener(k.slice(2), v);
+    else node.setAttribute(k, v === true ? '' : v);
+  }
+  node.append(...children.flat().filter((c) => c !== null && c !== undefined && c !== false));
+  return node;
+}
+export const size = (b) => !b ? '' : b < 1048576 ? `${Math.max(1, Math.round(b / 1024))} KB` : `${(b / 1048576).toFixed(1)} MB`;
+
+export async function api(path, body, { readOnly = true, headers, method = 'POST', raw } = {}) {
+  if (!headers) {
+    const { token } = await grist.docApi.getAccessToken({ readOnly });
+    headers = { Authorization: `Bearer ${token}` };
+  }
+  let res;
+  try {
+    res = await fetch(API + path, {
+      method,
+      headers: { ...headers, ...(body ? { 'Content-Type': 'application/json' } : {}) },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+  } catch {
+    throw Object.assign(new Error('Could not connect. Check the internet and try again.'), { offline: true });
+  }
+  if (raw && res.ok) return res;
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw Object.assign(new Error(data.error || 'Something went wrong. Please try again.'), { status: res.status });
+  return data;
+}
+
+// Calls onRow({table, rowId}) for the selected row, or onRow(null).
+export function watchRow(onRow) {
+  grist.ready({ requiredAccess: 'full' });
+  let table;
+  grist.onRecord(async (record) => {
+    if (!record || !Number.isInteger(record.id)) return onRow(null);
+    table = table || await grist.selectedTable.getTableId();
+    onRow({ table, rowId: record.id });
+  });
+  grist.onNewRecord(() => onRow(null));
+}
