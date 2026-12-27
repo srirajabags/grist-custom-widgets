@@ -49,6 +49,7 @@ function add(chosen) {
 
 // What the person sees, in order. `end` is where the bar stands once it is done.
 const STEPS = [
+  { key: 'pack', label: 'Make the file smaller, with nothing lost', end: 2 }, // TIFF only
   { key: 'access', label: 'Check the file type and your access', end: 3 },
   { key: 'send', label: 'Upload the file', end: 60 },
   { key: 'check', label: 'Check the file arrived correctly', end: 64 },
@@ -57,7 +58,7 @@ const STEPS = [
   { key: 'link', label: 'Link the file in Grist', end: 98 },
   { key: 'picture', label: 'Save a preview picture', end: 100 }, // TIFF only
 ];
-const at = (key) => STEPS.findIndex((s) => s.key === key);
+const isTiff = (file) => /\.tiff?$/i.test(file.name);
 // The proxy's own step names
 const PROXY_STEP = {
   'Checking the file': 'check',
@@ -83,9 +84,9 @@ function showTally() {
 // this computer makes it while the file uploads. Null when it can't: Zoho is asked then.
 const BIG_TIFF = 100e6;
 function makePicture(file) {
-  if (!/\.tiff?$/i.test(file.name) || file.size < BIG_TIFF) return null;
+  if (!isTiff(file) || file.size < BIG_TIFF) return null;
   return new Promise((resolve) => {
-    const worker = new Worker(new URL('./tiff-picture.js?v=1', import.meta.url), { type: 'module' });
+    const worker = new Worker(new URL('./tiff-picture.js?v=2', import.meta.url), { type: 'module' });
     const end = (blob) => { worker.terminate(); resolve(blob); };
     worker.onmessage = (e) => end(e.data);
     worker.onerror = () => end(null);
@@ -94,22 +95,37 @@ function makePicture(file) {
   }).catch(() => null);
 }
 
+// Packs an uncompressed TIFF as Photoshop's LZW setting does and proves the copy
+// gives back the same image. Null (the file goes as it is) when that isn't possible.
+function packTiff(file, onPart) {
+  return new Promise((resolve) => {
+    const worker = new Worker(new URL('./tiff-pack.js?v=1', import.meta.url), { type: 'module' });
+    const end = (blob) => { worker.terminate(); resolve(blob); };
+    worker.onmessage = ({ data }) => ('part' in data ? onPart(data.part) : end(data.blob));
+    worker.onerror = () => end(null);
+    setTimeout(end, 5 * 60_000, null);
+    worker.postMessage(file);
+  }).catch(() => null);
+}
+
 function job(target, file, before) {
   const result = el('div', { class: 'result', role: 'status' });
   const bar = el('progress', { max: 100, value: 0, 'aria-label': `Progress of ${file.name}` });
   const percent = el('span', { class: 'percent' }, '0%');
-  const steps = STEPS.filter((s) => s.key !== 'picture' || /\.tiff?$/i.test(file.name));
+  const steps = STEPS.filter((s) => !['pack', 'picture'].includes(s.key) || isTiff(file));
+  const at = (key) => steps.findIndex((s) => s.key === key);
   const rows = steps.map((s) => {
     const detail = el('span', { class: 'muted' });
     const line = el('li', { class: 'todo' }, el('span', { class: 'mark', 'aria-hidden': 'true' }), el('span', {}, s.label, ' ', detail));
     return { line, detail };
   });
+  const sizeLine = el('div', { class: 'muted' }, size(file.size));
   const other = el('div', { class: 'muted', hidden: true }, 'For another row');
   const retry = el('button', { class: 'primary', onclick: () => run() }, 'Try again');
   const cancel = el('button', { onclick: () => (state === 'busy' ? stop() : close()) }, 'Cancel');
   const box = el('div', { class: 'card' },
     el('div', { class: 'name' }, file.name),
-    el('div', { class: 'muted' }, size(file.size)),
+    sizeLine,
     other,
     result,
     el('div', { class: 'barline' }, bar, percent),
@@ -119,6 +135,7 @@ function job(target, file, before) {
 
   let state = ''; // busy, ok, bad
   let picture; // of a big TIFF
+  let body = null; // what is sent: the file, or its packed copy
   let session = null, sent = new Set(), cancelled = false, xhr = null, step = 0;
   const headers = () => ({ 'X-Upload-Id': session.uploadId });
 
@@ -134,8 +151,8 @@ function job(target, file, before) {
       if (i !== step) r.detail.textContent = '';
     });
     rows[step].detail.textContent = detail;
-    const from = step ? STEPS[step - 1].end : 0;
-    setBar(from + (STEPS[step].end - from) * part);
+    const from = step ? steps[step - 1].end : 0;
+    setBar(from + (steps[step].end - from) * part);
   }
   function setState(next, text) {
     if (state === 'ok' || state === 'bad') tally[state]--;
@@ -200,9 +217,18 @@ function job(target, file, before) {
   async function upload() {
     if (cancelled) return;
     setState('busy', 'Uploading. Keep this page open.');
+    if (!body) {
+      if (isTiff(file)) {
+        show('pack');
+        const packed = await packTiff(file, (p) => show('pack', `${Math.floor(p * 100)}%`, p));
+        if (cancelled) return;
+        if (packed) sizeLine.textContent = `${size(file.size)}, sent as ${size(packed.size)} with nothing lost`;
+        body = packed || file;
+      } else body = file;
+    }
     if (!session) {
       show('access');
-      session = await api('upload/start', { ...target, name: file.name, size: file.size });
+      session = await api('upload/start', { ...target, name: file.name, size: body.size, originalSize: file.size });
       mine.add(session.fileId);
       showFiles();
       if (cancelled) return api('upload/cancel', null, { headers: headers() });
@@ -212,20 +238,20 @@ function job(target, file, before) {
     const begun = Date.now();
     const before = sent.size * partSize;
     const progress = (bytes) => {
-      const now = Math.min(bytes, file.size);
+      const now = Math.min(bytes, body.size);
       const seconds = (Date.now() - begun) / 1000;
       const speed = (now - before) / seconds;
       const more = seconds > 3 && speed > 0
-        ? ` · ${(speed * 8 / 1e6).toFixed(1)} Mbps · ${left((file.size - now) / speed)}` : '';
-      show('send', `${Math.floor((now / file.size) * 100)}% · ${size(now) || '0 KB'} of ${size(file.size)}${more}`, now / file.size);
+        ? ` · ${(speed * 8 / 1e6).toFixed(1)} Mbps · ${left((body.size - now) / speed)}` : '';
+      show('send', `${Math.floor((now / body.size) * 100)}% · ${size(now) || '0 KB'} of ${size(body.size)}${more}`, now / body.size);
     };
-    for (let n = 0; n * partSize < file.size; n++) {
+    for (let n = 0; n * partSize < body.size; n++) {
       if (sent.has(n)) continue;
       const from = n * partSize;
       progress(from);
       for (let tries = 1; ; tries++) {
         try {
-          await part(n, file.slice(from, from + partSize), (loaded) => progress(from + loaded));
+          await part(n, body.slice(from, from + partSize), (loaded) => progress(from + loaded));
           break;
         } catch (e) {
           if (cancelled || !e.temporary || tries === 5) throw e;

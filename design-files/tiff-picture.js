@@ -12,7 +12,7 @@ const read = async (file, from, length) => {
   return b;
 };
 
-function unLzw(src, size) {
+export function unLzw(src, size) {
   const out = new Uint8Array(size);
   const prefix = new Uint16Array(4097), suffix = new Uint8Array(4097), length = new Uint16Array(4097);
   for (let i = 0; i < 256; i++) { suffix[i] = i; length[i] = 1; }
