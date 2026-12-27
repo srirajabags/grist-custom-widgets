@@ -40,13 +40,12 @@ export async function api(path, body, { headers, method = 'POST', raw } = {}) {
 }
 
 // Calls onRow({table, rowId}) for the selected row, or onRow(null).
+// Reads Grist's messages directly: grist.onRecord says nothing when the linked
+// table has no row selected, which left the widget on the row before it.
 export function watchRow(onRow) {
-  grist.ready({ requiredAccess: 'full' });
-  let table;
-  grist.onRecord(async (record) => {
-    if (!record || !Number.isInteger(record.id)) return onRow(null);
-    table = table || await grist.selectedTable.getTableId();
-    onRow({ table, rowId: record.id });
+  grist.on('message', ({ tableId, rowId }) => {
+    if (!tableId) return; // about something else, such as the theme
+    onRow(Number.isInteger(rowId) && rowId > 0 ? { table: tableId, rowId } : null);
   });
-  grist.onNewRecord(() => onRow(null));
+  grist.ready({ requiredAccess: 'full' });
 }

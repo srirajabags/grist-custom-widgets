@@ -1,5 +1,5 @@
 // One widget for a row's design files: upload, download, remove.
-import { PROXY, api, el, size, watchRow } from './common.js?v=3';
+import { PROXY, api, el, size, watchRow } from './common.js?v=4';
 
 const app = document.getElementById('app');
 const TYPES = '.tif,.tiff,.rar,.zip,.7z,.tar,.psd,.pdf';

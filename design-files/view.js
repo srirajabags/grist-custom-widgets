@@ -1,5 +1,5 @@
 // View only: the row's design files as pictures, one at a time, filling the box.
-import { PROXY, api, el, size, watchRow } from './common.js?v=3';
+import { PROXY, api, el, size, watchRow } from './common.js?v=4';
 
 const app = document.getElementById('app');
 const PICTURE = /\.(tiff?|psd|pdf)$/i;
