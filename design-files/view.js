@@ -20,6 +20,16 @@ const download = el('button', { onclick: save }, 'Download');
 const bar = el('div', { class: 'bar' }, name, count, download);
 app.append(el('div', { class: 'stage' }, img, note, back, next), bar);
 app.tabIndex = -1;
+
+// Grist keeps a widget at least 300 px wide and hides what doesn't fit its box,
+// so fit the part that can be seen.
+const probe = el('div', { class: 'probe' });
+document.body.append(probe);
+new IntersectionObserver((seen) => {
+  const { width } = seen.at(-1).intersectionRect;
+  if (width) app.style.width = width < innerWidth - 1 ? `${width}px` : '';
+}, { threshold: Array.from({ length: 101 }, (_, i) => i / 100) }).observe(probe);
+
 document.addEventListener('keydown', (e) => {
   if (e.key === 'ArrowLeft') move(-1);
   if (e.key === 'ArrowRight') move(1);
