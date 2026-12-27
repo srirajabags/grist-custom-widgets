@@ -1,4 +1,4 @@
-import { PROXY, api, el, size, watchRow } from './common.js?v=2';
+import { PROXY, api, el, size, watchRow } from './common.js?v=3';
 
 const app = document.getElementById('app');
 let shown = 0; // goes up on every row change, so late answers for an old row are dropped

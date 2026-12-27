@@ -43,7 +43,7 @@
         let attachmentIds = [];
 
         grist.ready({
-            requiredAccess: 'read table',
+            requiredAccess: 'full',
             columns: [{ name: 'attachments', title: 'Attachments', type: 'Attachments' }]
         });
 
@@ -83,16 +83,19 @@
             status.innerText = "Starting...";
 
             try {
-                // This token is what prevents the 403 error
-                // const tokenInfo = await grist.getAccessToken();
                 const zip = new JSZip();
 
                 for (const id of attachmentIds) {
+                    // Grist checks that this viewer may see the file. A token lasts
+                    // 15 minutes, so each file gets a fresh one. Not read-only: that
+                    // would make Grist treat an owner as a viewer.
+                    const { token } = await grist.docApi.getAccessToken({ readOnly: false });
+                    const headers = { Authorization: `Bearer ${token}` };
                     status.innerText = `Fetching metadata for ID: ${id}...`;
                     let fileName = `attachment_${id}.bin`;
 
                     try {
-                        const metaRes = await fetch(`${SERVER_URL}/metadata/${DOC_ID}/${id}`);
+                        const metaRes = await fetch(`${SERVER_URL}/metadata/${DOC_ID}/${id}`, { headers });
                         if (metaRes.ok) {
                             const metadata = await metaRes.json();
                             if (metadata && metadata.fileName) {
@@ -105,7 +108,7 @@
 
                     status.innerText = `Downloading ${fileName}...`;
 
-                    const response = await fetch(`${SERVER_URL}/download/${DOC_ID}/${id}`);
+                    const response = await fetch(`${SERVER_URL}/download/${DOC_ID}/${id}`, { headers });
 
                     if (!response.ok) throw new Error(`Failed to get ID ${id} (Status: ${response.status})`);
 

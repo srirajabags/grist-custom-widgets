@@ -377,6 +377,7 @@
         let isProcessing = false;
 
         grist.ready({
+            requiredAccess: 'full', // for the token that shows Grist who is asking
             columns: [{ name: 'Plates_Order_ID', title: 'Batch ID', type: 'Text' }]
         });
 
@@ -449,13 +450,14 @@
             resetStages();
 
             try {
+                const { token } = await grist.docApi.getAccessToken({ readOnly: false });
                 const response = await fetch(`${SERVER_URL}/plate-orders-batch-link`, {
                     method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
+                    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
                     body: JSON.stringify({ Plates_Order_ID: currentPlatesOrderId })
                 });
 
-                if (!response.ok) throw new Error(`Server returned ${response.status}`);
+                if (!response.ok) throw new Error((await response.text()) || `Server returned ${response.status}`);
 
                 const reader = response.body.getReader();
                 const decoder = new TextDecoder();
