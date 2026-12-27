@@ -190,7 +190,8 @@ function job(target, file, before) {
     let answer = await api('upload/finish', null, { headers: headers() });
     for (let misses = 0; answer.state === 'working';) {
       const key = PROXY_STEP[answer.step];
-      if (key) show(key, answer.percent === undefined ? '' : `${answer.percent}%`, (answer.percent || 0) / 100);
+      const { percent } = answer;
+      if (key) show(key, percent === undefined ? '' : percent < 100 ? `${percent}%` : 'Sent. Waiting for WorkDrive to confirm; a big file can take a few minutes…', (percent || 0) / 100);
       await wait(1000);
       try {
         answer = await api('upload/status', null, { headers: headers(), method: 'GET' });
